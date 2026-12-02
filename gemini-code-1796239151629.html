@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>שידור חי בזמן אמת — אב-טיפוס (MVP)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1120;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #ef4444;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --border: #334155;
+      --success: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.1rem;
+    }
+
+    .live-badge {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .live-badge.active {
+      display: inline-flex;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 4px;
+    }
+
+    .mode-switch button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .mode-switch button.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    main {
+      max-width: 1200px;
+      margin: 20px auto;
+      padding: 0 16px 32px;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 18px;
+    }
+
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .stage-wrap {
+      position: relative;
+      background: #000;
+      aspect-ratio: 16 / 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .placeholder {
+      text-align: center;
+      padding: 24px;
+      color: var(--muted);
+      max-width: 440px;
+    }
+
+    .rec-pill {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rec-pill.active {
+      display: inline-flex;
+    }
+
+    .controls {
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    button.btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--primary);
+    }
+
+    button.btn:hover {
+      background: var(--primary-hover);
+    }
+
+    button.btn.danger {
+      background: var(--accent);
+    }
+
+    button.btn.secondary {
+      background: #334155;
+    }
+
+    button.btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .meta-bar {
+      padding: 10px 16px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      background: var(--panel-2);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .chat-panel {
+      display: flex;
+      flex-direction: column;
+      height: 520px;
+    }
+
+    .chat-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .msg {
+      background: var(--panel-2);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.92rem;
+    }
+
+    .msg-author {
+      font-weight: 700;
+      font-size: 0.8rem;
+      color: #93c5fd;
+      margin-bottom: 2px;
+    }
+
+    .chat-form {
+      border-top: 1px solid var(--border);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chat-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>סטודיו שידור חי</span>
+      <span id="liveBadge" class="live-badge">
+        <span class="dot"></span>
+        <span>שידור חי</span>
+      </span>
+    </div>
+
+    <div class="mode-switch" role="group" aria-label="בחירת מצב">
+      <button id="btnBroadcasterMode" type="button">מצב משדר</button>
+      <button id="btnViewerMode" type="button">מצב צופה</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="stage-wrap">
+        <video id="videoEl" autoplay playsinline muted></video>
+        <div id="placeholderEl" class="placeholder">
+          <p id="placeholderText">אין כרגע שידור פעיל. לחץ על "התחל שידור" כדי להפעיל מצלמה, שידור והקלטה מקומית.</p>
+        </div>
+        <div id="recPill" class="rec-pill">
+          <span class="dot"></span>
+          <span>משדר ומקליט</span>
+          <span id="timerEl">00:00:00</span>
+        </div>
+      </div>
+
+      <div id="broadcasterControls" class="controls">
+        <button id="startBtn" class="btn" type="button">התחל שידור</button>
+        <button id="stopBtn" class="btn danger" type="button" disabled>סיים שידור ושמור</button>
+        <button id="muteBtn" class="btn secondary" type="button" disabled>השתק מיקרופון</button>
+        <button id="switchCamBtn" class="btn secondary hidden" type="button" disabled>החלף מצלמה</button>
+      </div>
+
+      <div id="viewerInfo" class="controls hidden">
+        <span style="color: var(--muted); font-size: 0.9rem;">
+          מצב צופה פתוח לקהל. השידור מוצג בזמן אמת בהתאם לסטטוס השידור.
+        </span>
+      </div>
+
+      <div class="meta-bar">
+        <span id="statusText">מצב: מוכן</span>
+        <span id="viewersCount">צופים מחוברים: 0</span>
+      </div>
+    </section>
+
+    <aside class="card chat-panel">
+      <div class="chat-header">
+        <span>צ'אט חי</span>
+        <span style="font-size: 0.8rem; color: var(--muted);">כניסה כאורח</span>
+      </div>
+      <div id="chatMessages" class="chat-messages">
+        <div class="msg">
+          <div class="msg-author">מערכת</div>
+          <div>ברוכים הבאים לצ'אט החי. אפשר לכתוב הודעה מיד כאורח.</div>
+        </div>
+      </div>
+      <form id="chatForm" class="chat-form">
+        <input id="nicknameInput" type="text" maxlength="24" placeholder="כינוי (אופציונלי — ברירת מחדל: אורח)" />
+        <div class="chat-row">
+          <input id="msgInput" type="text" maxlength="240" placeholder="כתוב הודעה..." required />
+          <button class="btn" type="submit">שלח</button>
+        </div>
+      </form>
+    </aside>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const initialMode = params.get("mode") === "viewer" ? "viewer" : "broadcaster";
+
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth <= 768;
+
+    const videoEl = document.getElementById("videoEl");
+    const placeholderEl = document.getElementById("placeholderEl");
+    const placeholderText = document.getElementById("placeholderText");
+    const liveBadge = document.getElementById("liveBadge");
+    const recPill = document.getElementById("recPill");
+    const timerEl = document.getElementById("timerEl");
+    const statusText = document.getElementById("statusText");
+    const viewersCountEl = document.getElementById("viewersCount");
+
+    const btnBroadcasterMode = document.getElementById("btnBroadcasterMode");
+    const btnViewerMode = document.getElementById("btnViewerMode");
+    const broadcasterControls = document.getElementById("broadcasterControls");
+    const viewerInfo = document.getElementById("viewerInfo");
+
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const muteBtn = document.getElementById("muteBtn");
+    const switchCamBtn = document.getElementById("switchCamBtn");
+
+    const chatForm = document.getElementById("chatForm");
+    const chatMessages = document.getElementById("chatMessages");
+    const nicknameInput = document.getElementById("nicknameInput");
+    const msgInput = document.getElementById("msgInput");
+
+    let currentMode = initialMode;
+    let isLive = false;
+    let isMuted = false;
+    let facingMode = "user";
+    let mediaStream = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let timerInterval = null;
+    let secondsElapsed = 0;
+
+    const defaultGuestName = "אורח " + Math.floor(100 + Math.random() * 900);
+
+    if (isMobile) {
+      switchCamBtn.classList.remove("hidden");
+    }
+
+    function formatTime(totalSec) {
+      const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+      const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+      const s = String(totalSec % 60).padStart(2, "0");
+      return `${h}:${m}:${s}`;
+    }
+
+    function updateUI() {
+      const isBroadcaster = currentMode === "broadcaster";
+      btnBroadcasterMode.classList.toggle("active", isBroadcaster);
+      btnViewerMode.classList.toggle("active", !isBroadcaster);
+      broadcasterControls.classList.toggle("hidden", !isBroadcaster);
+      viewerInfo.classList.toggle("hidden", isBroadcaster);
+
+      liveBadge.classList.toggle("active", isLive);
+      recPill.classList.toggle("active", isLive && isBroadcaster);
+
+      startBtn.disabled = isLive;
+      stopBtn.disabled = !isLive;
+      muteBtn.disabled = !isLive;
+      switchCamBtn.disabled = !isLive;
+
+      viewersCountEl.textContent = `צופים מחוברים: ${isLive ? 1 : 0}`;
+
+      if (!isLive) {
+        placeholderEl.classList.remove("hidden");
+        videoEl.style.display = "none";
+        placeholderText.textContent = isBroadcaster
+          ? 'אין כרגע שידור פעיל. לחץ על "התחל שידור" כדי להפעיל מצלמה, שידור והקלטה מקומית.'
+          : "אין כרגע שידור פעיל. השידור יופיע כאן ברגע שיתחיל.";
+        statusText.textContent = "מצב: ממתין לשידור";
+      } else {
+        placeholderEl.classList.add("hidden");
+        videoEl.style.display = "block";
+        statusText.textContent = isBroadcaster ? "מצב: משדר ומקליט מקומית" : "מצב: צופה בשידור חי";
+      }
+    }
+
+    async function getCameraStream() {
+      const constraints = isMobile
+        ? { video: { facingMode }, audio: true }
+        : { video: true, audio: true };
+
+      return navigator.mediaDevices.getUserMedia(constraints);
+    }
+
+    function startRecording(stream) {
+      recordedChunks = [];
+      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+        ? "video/webm;codecs=vp9,opus"
+        : MediaRecorder.isTypeSupported("video/webm")
+        ? "video/webm"
+        : "";
+
+      mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          recordedChunks.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        if (recordedChunks.length > 0) {
+          const blob = new Blob(recordedChunks, { type: mimeType || "video/webm" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `live-recording-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.webm`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+        }
+      };
+
+      mediaRecorder.start(1000);
+    }
+
+    async function startBroadcast() {
+      try {
+        mediaStream = await getCameraStream();
+        videoEl.srcObject = mediaStream;
+        videoEl.muted = true; // מניעת הד של מיקרופון המשדר לעצמו
+        isLive = true;
+        isMuted = false;
+        muteBtn.textContent = "השתק מיקרופון";
+
+        secondsElapsed = 0;
+        timerEl.textContent = "00:00:00";
+        timerInterval = setInterval(() => {
+          secondsElapsed += 1;
+          timerEl.textContent = formatTime(secondsElapsed);
+        }, 1000);
+
+        startRecording(mediaStream);
+        updateUI();
+      } catch (err) {
+        alert("לא ניתן לגשת למצלמה או למיקרופון. בדוק הרשאות דפדפן וחיבור מאובטח (HTTPS).");
+      }
+    }
+
+    function stopBroadcast() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      }
+
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        mediaStream = null;
+      }
+
+      videoEl.srcObject = null;
+      isLive = false;
+      updateUI();
+    }
+
+    function toggleMute() {
+      if (!mediaStream) return;
+      isMuted = !isMuted;
+      mediaStream.getAudioTracks().forEach((track) => {
+        track.enabled = !isMuted;
+      });
+      muteBtn.textContent = isMuted ? "הפעל מיקרופון" : "השתק מיקרופון";
+    }
+
+    async function switchCamera() {
+      if (!isMobile || !mediaStream) return;
+      facingMode = facingMode === "user" ? "environment" : "user";
+      try {
+        const newStream = await getCameraStream();
+        const newVideoTrack = newStream.getVideoTracks()[0];
+        const newAudioTrack = newStream.getAudioTracks()[0];
+
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = new MediaStream();
+        if (newVideoTrack) mediaStream.addTrack(newVideoTrack);
+        if (newAudioTrack) {
+          newAudioTrack.enabled = !isMuted;
+          mediaStream.addTrack(newAudioTrack);
+        }
+        videoEl.srcObject = mediaStream;
+      } catch (err) {
+        alert("לא ניתן להחליף מצלמה במכשיר זה.");
+      }
+    }
+
+    btnBroadcasterMode.addEventListener("click", () => {
+      currentMode = "broadcaster";
+      updateUI();
+    });
+
+    btnViewerMode.addEventListener("click", () => {
+      currentMode = "viewer";
+      updateUI();
+    });
+
+    startBtn.addEventListener("click", startBroadcast);
+    stopBtn.addEventListener("click", stopBroadcast);
+    muteBtn.addEventListener("click", toggleMute);
+    switchCamBtn.addEventListener("click", switchCamera);
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = msgInput.value.trim();
+      if (!text) return;
+
+      const author = nicknameInput.value.trim() || defaultGuestName;
+      const item = document.createElement("div");
+      item.className = "msg";
+
+      const authorEl = document.createElement("div");
+      authorEl.className = "msg-author";
+      authorEl.textContent = author;
+
+      const bodyEl = document.createElement("div");
+      bodyEl.textContent = text;
+
+      item.appendChild(authorEl);
+      item.appendChild(bodyEl);
+      chatMessages.appendChild(item);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+
+      msgInput.value = "";
+    });
+
+    updateUI();
+  </script>
+</body>
+</html>
