@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>שידור חי בזמן אמת — אב-טיפוס (MVP)</title>
+  <title>שידור חי בין מכשירים — אב-טיפוס (MVP)</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -15,12 +16,9 @@
       --primary: #3b82f6;
       --primary-hover: #2563eb;
       --border: #334155;
-      --success: #22c55e;
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
@@ -62,9 +60,7 @@
       font-weight: 600;
     }
 
-    .live-badge.active {
-      display: inline-flex;
-    }
+    .live-badge.active { display: inline-flex; }
 
     .dot {
       width: 8px;
@@ -113,9 +109,7 @@
     }
 
     @media (max-width: 900px) {
-      main {
-        grid-template-columns: 1fr;
-      }
+      main { grid-template-columns: 1fr; }
     }
 
     .card {
@@ -145,7 +139,7 @@
       text-align: center;
       padding: 24px;
       color: var(--muted);
-      max-width: 440px;
+      max-width: 460px;
     }
 
     .rec-pill {
@@ -162,9 +156,7 @@
       gap: 8px;
     }
 
-    .rec-pill.active {
-      display: inline-flex;
-    }
+    .rec-pill.active { display: inline-flex; }
 
     .controls {
       padding: 14px 16px;
@@ -185,21 +177,24 @@
       background: var(--primary);
     }
 
-    button.btn:hover {
-      background: var(--primary-hover);
+    button.btn:hover { background: var(--primary-hover); }
+    button.btn.danger { background: var(--accent); }
+    button.btn.secondary { background: #334155; }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .room-box {
+      padding: 12px 16px;
+      background: var(--panel-2);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.88rem;
     }
 
-    button.btn.danger {
-      background: var(--accent);
-    }
-
-    button.btn.secondary {
-      background: #334155;
-    }
-
-    button.btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
+    .room-box input {
+      max-width: 240px;
     }
 
     .meta-bar {
@@ -217,7 +212,7 @@
     .chat-panel {
       display: flex;
       flex-direction: column;
-      height: 520px;
+      height: 540px;
     }
 
     .chat-header {
@@ -276,9 +271,7 @@
       font-size: 0.92rem;
     }
 
-    .hidden {
-      display: none !important;
-    }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -300,7 +293,7 @@
   <main>
     <section class="card">
       <div class="stage-wrap">
-        <video id="videoEl" autoplay playsinline muted></video>
+        <video id="videoEl" autoplay playsinline></video>
         <div id="placeholderEl" class="placeholder">
           <p id="placeholderText">אין כרגע שידור פעיל. לחץ על "התחל שידור" כדי להפעיל מצלמה, שידור והקלטה מקומית.</p>
         </div>
@@ -319,9 +312,16 @@
       </div>
 
       <div id="viewerInfo" class="controls hidden">
-        <span style="color: var(--muted); font-size: 0.9rem;">
-          מצב צופה פתוח לקהל. השידור מוצג בזמן אמת בהתאם לסטטוס השידור.
+        <button id="connectViewerBtn" class="btn" type="button">התחבר לשידור החי</button>
+        <span style="color: var(--muted); font-size: 0.88rem;">
+          הזן את קוד השידור של המשדר ולחץ להתחברות.
         </span>
+      </div>
+
+      <div class="room-box">
+        <label for="roomIdInput"><strong>קוד שידור:</strong></label>
+        <input id="roomIdInput" type="text" placeholder="למשל: live-room-123" />
+        <button id="copyViewerLinkBtn" class="btn secondary" type="button">העתק קישור צופה</button>
       </div>
 
       <div class="meta-bar">
@@ -354,6 +354,7 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     const initialMode = params.get("mode") === "viewer" ? "viewer" : "broadcaster";
+    const initialRoom = (params.get("room") || ("room-" + Math.random().toString(36).slice(2, 8))).trim();
 
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth <= 768;
 
@@ -365,6 +366,9 @@
     const timerEl = document.getElementById("timerEl");
     const statusText = document.getElementById("statusText");
     const viewersCountEl = document.getElementById("viewersCount");
+    const roomIdInput = document.getElementById("roomIdInput");
+    const copyViewerLinkBtn = document.getElementById("copyViewerLinkBtn");
+    const connectViewerBtn = document.getElementById("connectViewerBtn");
 
     const btnBroadcasterMode = document.getElementById("btnBroadcasterMode");
     const btnViewerMode = document.getElementById("btnViewerMode");
@@ -381,6 +385,8 @@
     const nicknameInput = document.getElementById("nicknameInput");
     const msgInput = document.getElementById("msgInput");
 
+    roomIdInput.value = initialRoom;
+
     let currentMode = initialMode;
     let isLive = false;
     let isMuted = false;
@@ -391,10 +397,47 @@
     let timerInterval = null;
     let secondsElapsed = 0;
 
+    let peer = null;
+    let chatDataConns = [];
+    let activeCalls = [];
+    let viewerChatConn = null;
+    let viewerCall = null;
+
     const defaultGuestName = "אורח " + Math.floor(100 + Math.random() * 900);
+    const localTabChannel = "BroadcastChannel" in window ? new BroadcastChannel("live-stream-chat") : null;
 
     if (isMobile) {
       switchCamBtn.classList.remove("hidden");
+    }
+
+    function getRoomCode() {
+      const code = roomIdInput.value.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+      return code || initialRoom;
+    }
+
+    function appendChatMessage(author, text) {
+      const item = document.createElement("div");
+      item.className = "msg";
+
+      const authorEl = document.createElement("div");
+      authorEl.className = "msg-author";
+      authorEl.textContent = author;
+
+      const bodyEl = document.createElement("div");
+      bodyEl.textContent = text;
+
+      item.appendChild(authorEl);
+      item.appendChild(bodyEl);
+      chatMessages.appendChild(item);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    if (localTabChannel) {
+      localTabChannel.onmessage = (event) => {
+        if (event.data && event.data.type === "chat" && event.data.room === getRoomCode()) {
+          appendChatMessage(event.data.author, event.data.text);
+        }
+      };
     }
 
     function formatTime(totalSec) {
@@ -419,19 +462,19 @@
       muteBtn.disabled = !isLive;
       switchCamBtn.disabled = !isLive;
 
-      viewersCountEl.textContent = `צופים מחוברים: ${isLive ? 1 : 0}`;
+      viewersCountEl.textContent = `צופים מחוברים: ${isBroadcaster ? activeCalls.length : (isLive ? 1 : 0)}`;
 
       if (!isLive) {
         placeholderEl.classList.remove("hidden");
         videoEl.style.display = "none";
         placeholderText.textContent = isBroadcaster
-          ? 'אין כרגע שידור פעיל. לחץ על "התחל שידור" כדי להפעיל מצלמה, שידור והקלטה מקומית.'
-          : "אין כרגע שידור פעיל. השידור יופיע כאן ברגע שיתחיל.";
+          ? 'אין כרגע שידור פעיל. לחץ על "התחל שידור" והעבר לצופים את קוד השידור או קישור הצופה.'
+          : 'אין כרגע שידור פעיל או שטרם התחברת. הזן קוד שידור ולחץ על "התחבר לשידור החי".';
         statusText.textContent = "מצב: ממתין לשידור";
       } else {
         placeholderEl.classList.add("hidden");
         videoEl.style.display = "block";
-        statusText.textContent = isBroadcaster ? "מצב: משדר ומקליט מקומית" : "מצב: צופה בשידור חי";
+        statusText.textContent = isBroadcaster ? "מצב: משדר ומקליט מקומית" : "מצב: מחובר לשידור חי";
       }
     }
 
@@ -439,7 +482,6 @@
       const constraints = isMobile
         ? { video: { facingMode }, audio: true }
         : { video: true, audio: true };
-
       return navigator.mediaDevices.getUserMedia(constraints);
     }
 
@@ -476,11 +518,51 @@
       mediaRecorder.start(1000);
     }
 
+    function setupBroadcasterPeer(roomCode, stream) {
+      if (peer) peer.destroy();
+      chatDataConns = [];
+      activeCalls = [];
+
+      peer = new Peer("host-" + roomCode);
+
+      peer.on("open", () => {
+        statusText.textContent = `מצב: משדר פעיל (קוד: ${roomCode})`;
+      });
+
+      peer.on("connection", (conn) => {
+        chatDataConns.push(conn);
+        conn.on("data", (data) => {
+          if (data && data.type === "chat") {
+            appendChatMessage(data.author, data.text);
+            chatDataConns.forEach((other) => {
+              if (other.open && other !== conn) other.send(data);
+            });
+          }
+        });
+      });
+
+      peer.on("call", (call) => {
+        call.answer(stream);
+        activeCalls.push(call);
+        updateUI();
+        call.on("close", () => {
+          activeCalls = activeCalls.filter((c) => c !== call);
+          updateUI();
+        });
+      });
+
+      peer.on("error", (err) => {
+        statusText.textContent = "שגיאת חיבור שידור: " + (err.type || err.message);
+      });
+    }
+
     async function startBroadcast() {
+      const roomCode = getRoomCode();
+      roomIdInput.value = roomCode;
       try {
         mediaStream = await getCameraStream();
         videoEl.srcObject = mediaStream;
-        videoEl.muted = true; // מניעת הד של מיקרופון המשדר לעצמו
+        videoEl.muted = true;
         isLive = true;
         isMuted = false;
         muteBtn.textContent = "השתק מיקרופון";
@@ -493,6 +575,7 @@
         }, 1000);
 
         startRecording(mediaStream);
+        setupBroadcasterPeer(roomCode, mediaStream);
         updateUI();
       } catch (err) {
         alert("לא ניתן לגשת למצלמה או למיקרופון. בדוק הרשאות דפדפן וחיבור מאובטח (HTTPS).");
@@ -512,9 +595,63 @@
         mediaStream = null;
       }
 
+      activeCalls.forEach((c) => c.close());
+      activeCalls = [];
+      chatDataConns = [];
+      if (peer) {
+        peer.destroy();
+        peer = null;
+      }
+
       videoEl.srcObject = null;
       isLive = false;
       updateUI();
+    }
+
+    function connectAsViewer() {
+      const roomCode = getRoomCode();
+      roomIdInput.value = roomCode;
+      if (peer) peer.destroy();
+
+      statusText.textContent = `מתחבר לשידור (${roomCode})...`;
+      peer = new Peer();
+
+      peer.on("open", () => {
+        chatDataConns = [];
+        chatDataConns.push(viewerChatConn);
+        viewerChatConn = peer.connect("host-" + roomCode);
+        chatDataConns = [viewerChatConn];
+
+        viewerChatConn.on("open", () => {
+          statusText.textContent = `מחובר לצ'אט ולשידור (${roomCode})`;
+        });
+
+        viewerChatConn.on("data", (data) => {
+          if (data && data.type === "chat") {
+            appendChatMessage(data.author, data.text);
+          }
+        });
+
+        const dummyStream = new MediaStream();
+        viewerCall = peer.call("host-" + roomCode, dummyStream);
+
+        viewerCall.on("stream", (remoteStream) => {
+          videoEl.srcObject = remoteStream;
+          videoEl.muted = false;
+          isLive = true;
+          updateUI();
+        });
+
+        viewerCall.on("close", () => {
+          isLive = false;
+          videoEl.srcObject = null;
+          updateUI();
+        });
+      });
+
+      peer.on("error", () => {
+        statusText.textContent = "השידור עדיין לא פעיל או שקוד השידור שגוי.";
+      });
     }
 
     function toggleMute() {
@@ -542,10 +679,25 @@
           mediaStream.addTrack(newAudioTrack);
         }
         videoEl.srcObject = mediaStream;
+
+        if (peer && activeCalls.length > 0 && newVideoTrack) {
+          activeCalls.forEach((call) => {
+            const sender = call.peerConnection?.getSenders().find((s) => s.track && s.track.kind === "video");
+            if (sender) sender.replaceTrack(newVideoTrack);
+          });
+        }
       } catch (err) {
         alert("לא ניתן להחליף מצלמה במכשיר זה.");
       }
     }
+
+    copyViewerLinkBtn.addEventListener("click", () => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("mode", "viewer");
+      url.searchParams.set("room", getRoomCode());
+      navigator.clipboard?.writeText(url.toString());
+      alert("קישור הצופה הועתק: " + url.toString());
+    });
 
     btnBroadcasterMode.addEventListener("click", () => {
       currentMode = "broadcaster";
@@ -559,6 +711,7 @@
 
     startBtn.addEventListener("click", startBroadcast);
     stopBtn.addEventListener("click", stopBroadcast);
+    connectViewerBtn.addEventListener("click", connectAsViewer);
     muteBtn.addEventListener("click", toggleMute);
     switchCamBtn.addEventListener("click", switchCamera);
 
@@ -568,20 +721,14 @@
       if (!text) return;
 
       const author = nicknameInput.value.trim() || defaultGuestName;
-      const item = document.createElement("div");
-      item.className = "msg";
+      const payload = { type: "chat", room: getRoomCode(), author, text };
 
-      const authorEl = document.createElement("div");
-      authorEl.className = "msg-author";
-      authorEl.textContent = author;
+      appendChatMessage(author, text);
+      if (localTabChannel) localTabChannel.postMessage(payload);
 
-      const bodyEl = document.createElement("div");
-      bodyEl.textContent = text;
-
-      item.appendChild(authorEl);
-      item.appendChild(bodyEl);
-      chatMessages.appendChild(item);
-      chatMessages.scrollTop = chatMessages.scrollHeight;
+      chatDataConns.forEach((conn) => {
+        if (conn && conn.open) conn.send(payload);
+      });
 
       msgInput.value = "";
     });
